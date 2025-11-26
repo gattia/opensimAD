@@ -32,36 +32,54 @@
             
     See concrete example of how the function F can be used here:
         https://github.com/antoinefalisse/predsim_tutorial    
+
+
+salloc -c 3 --mem=12gb --time=1-00
+conda activate predsim_tutorial
+cd /dataNAS/people/aagatti/projects/pred_sim_OAI/opensimAD
+python main.py
+
+
+
+
 '''
 
 import os
 from utilities import generateExternalFunction
 
-pathMain = os.getcwd()
+# pathMain = os.getcwd()
 
-# %% User inputs.
+# User inputs.
 # Provide path to the directory where you want to save your results.
-pathModelFolder = os.path.join(pathMain, 'examples')
+# pathModelFolder = os.path.join(pathMain, 'examples')
 # Provide path to OpenSim model.
-modelName = 'Hamner_modified'
-pathOpenSimModel = os.path.join(pathModelFolder, modelName + '.osim')
+# modelName = 'Hamner_modified'
+# pathOpenSimModel = os.path.join(pathModelFolder, modelName + '.osim')
 # Provide path to the InverseDynamics folder.
 # To verify that what we did is correct, we compare torques returned by the
 # external function given some input data to torques returned by OpenSim's ID
 # tool given the same input data and the original .osim file. If the two sets
 # of resulting torques differ, it means something went wrong when generating
 # the external function.
-pathID =  os.path.join(pathMain, 'InverseDynamics')
 
-# %% Optional user inputs.
+
+
+# pathID =  os.path.join(pathMain, 'InverseDynamics')
+
+# Optional user inputs.
 # Output file name (default is F).
-outputFilename = modelName
 
-# %% Generate external function.
-generateExternalFunction(pathOpenSimModel, pathModelFolder, pathID,
-                         outputFilename=outputFilename)
+path_model_folder = '/dataNAS/people/aagatti/projects/pred_sim_OAI/Data/Reference_Models/Hamner'
+model_base_name = 'Hamner_modified'
+path_model = os.path.join(path_model_folder, model_base_name + '.osim')
+path_save_results = path_model_folder
+path_ID = '/dataNAS/people/aagatti/projects/pred_sim_OAI/Data/_validation_template'
 
-# %% Example (not recommended).
+# Generate external function.
+generateExternalFunction(path_model, path_save_results, path_ID,
+                         outputFilename=model_base_name)
+
+# Example (not recommended).
 # You can also directly provide a cpp file and use the built-in utilities to
 # build the corresponding dll. Note that with this approach, you will not get
 # the F_map output.

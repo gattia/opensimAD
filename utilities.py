@@ -10,15 +10,17 @@ import platform
 import urllib.request
 import zipfile
 
+
+
 def generateExternalFunction(pathOpenSimModel, outputDir, pathID,
                              outputFilename='F'):
     
-    # %% Paths.
+    # Paths.
     os.makedirs(outputDir, exist_ok=True)
     pathOutputFile = os.path.join(outputDir, outputFilename + ".cpp")
     pathOutputMap = os.path.join(outputDir, outputFilename + "_map.npy")
     
-    # %% Generate external Function (.cpp file).
+    # Generate external Function (.cpp file).
     opensim.Logger.setLevelString('error')
     model = opensim.Model(pathOpenSimModel)
     model.initSystem()
@@ -558,10 +560,10 @@ def generateExternalFunction(pathOpenSimModel, outputDir, pathID,
         # Save dict
         np.save(pathOutputMap, F_map)
         
-    # %% Build external Function.
+    # Build external Function.
     buildExternalFunction(outputFilename, outputDir, 3*nCoordinates)
         
-    # %% Torque verification test.
+    # Torque verification test.
     # Delete previous saved dummy motion if needed.
     if os.path.exists(os.path.join(pathID, "dummyData.sto")):
         os.remove(os.path.join(pathID, "dummyData.sto"))
@@ -660,7 +662,7 @@ def generateExternalFunction(pathOpenSimModel, outputDir, pathID,
     #     "Torque verification test failed")
     print('Torque verification test passed')
 
-# %% Generate c-code with external function (and its Jacobian).
+# Generate c-code with external function (and its Jacobian).
 def generateF(dim):
     import foo
     importlib.reload(foo)
@@ -672,13 +674,18 @@ def generateF(dim):
     cg.add(F.jacobian())
     cg.generate()
 
-# %% Build/compile external function.
+# Build/compile external function.
 def buildExternalFunction(filename, CPP_DIR, nInputs):       
     
-    # %% Part 1: build expression graph (i.e., generate foo.py).
-    pathMain = os.getcwd()
+    # Part 1: build expression graph (i.e., generate foo.py).
+    pathMain = os.path.dirname(os.path.abspath(__file__))
     pathBuildExpressionGraph = os.path.join(pathMain, 'buildExpressionGraph')
-    pathBuild = os.path.join(pathMain, 'build-ExpressionGraph' + filename)
+    
+    # Put temporary build directories in the subject's folder to avoid polluting opensimAD directory
+    tempBuildDir = os.path.join(CPP_DIR, '.temp_build')
+    os.makedirs(tempBuildDir, exist_ok=True)
+    
+    pathBuild = os.path.join(tempBuildDir, 'build-ExpressionGraph')
     os.makedirs(pathBuild, exist_ok=True)
     OpenSimAD_DIR = os.path.join(pathMain, 'opensimAD-install')
     os.makedirs(OpenSimAD_DIR, exist_ok=True)
@@ -740,29 +747,40 @@ def buildExternalFunction(filename, CPP_DIR, nInputs):
         cmd2w = '"{}"'.format(path_EXE)
         os.system(cmd2w)
     
-    # %% Part 2: build external function (i.e., build .dll).
+    # Part 2: build external function (i.e., build .dll).
     fooName = "foo.py"
-    pathBuildExternalFunction = os.path.join(pathMain, 'buildExternalFunction')
+    # Source directory (where CMakeLists.txt is located)
+    pathBuildExternalFunctionSource = os.path.join(pathMain, 'buildExternalFunction')
+    # Working directory (where we'll copy foo.py and run generateF)
+    pathBuildExternalFunctionWork = os.path.join(tempBuildDir, 'buildExternalFunction')
+    os.makedirs(pathBuildExternalFunctionWork, exist_ok=True)
+    
     path_external_filename_foo = os.path.join(BIN_DIR, fooName)
-    path_external_functions_filename_build = os.path.join(pathMain, 'build-ExternalFunction' + filename)
-    path_external_functions_filename_install = os.path.join(pathMain, 'install-ExternalFunction' + filename)
+    path_external_functions_filename_build = os.path.join(tempBuildDir, 'build-ExternalFunction')
+    path_external_functions_filename_install = os.path.join(tempBuildDir, 'install-ExternalFunction')
     os.makedirs(path_external_functions_filename_build, exist_ok=True) 
     os.makedirs(path_external_functions_filename_install, exist_ok=True)
-    shutil.copy2(path_external_filename_foo, pathBuildExternalFunction)
     
-    sys.path.append(pathBuildExternalFunction)
-    os.chdir(pathBuildExternalFunction)
+    # Copy foo.py to working directory
+    shutil.copy2(path_external_filename_foo, pathBuildExternalFunctionWork)
+    
+    sys.path.append(pathBuildExternalFunctionWork)
+    os.chdir(pathBuildExternalFunctionWork)
     
     generateF(nInputs)
     
+    # Copy generated foo_jac.c to the build directory where CMake expects it
+    shutil.copy2(os.path.join(pathBuildExternalFunctionWork, 'foo_jac.c'), 
+                 path_external_functions_filename_build)
+    
     if os_system == 'Windows':
-        cmd3 = 'cmake "' + pathBuildExternalFunction + '" -A x64 -DTARGET_NAME:STRING="' + filename + '" -DINSTALL_DIR:PATH="' + path_external_functions_filename_install + '"'
+        cmd3 = 'cmake "' + pathBuildExternalFunctionSource + '" -A x64 -DTARGET_NAME:STRING="' + filename + '" -DINSTALL_DIR:PATH="' + path_external_functions_filename_install + '"'
         cmd4 = "cmake --build . --config RelWithDebInfo --target install"
     elif os_system == 'Linux':
-        cmd3 = 'cmake "' + pathBuildExternalFunction + '" -DTARGET_NAME:STRING="' + filename + '" -DINSTALL_DIR:PATH="' + path_external_functions_filename_install + '"'
+        cmd3 = 'cmake "' + pathBuildExternalFunctionSource + '" -DTARGET_NAME:STRING="' + filename + '" -DINSTALL_DIR:PATH="' + path_external_functions_filename_install + '"'
         cmd4 = "make install"
     elif os_system == 'Darwin':
-        cmd3 = 'cmake "' + pathBuildExternalFunction + '" -DTARGET_NAME:STRING="' + filename + '" -DINSTALL_DIR:PATH="' + path_external_functions_filename_install + '"'
+        cmd3 = 'cmake "' + pathBuildExternalFunctionSource + '" -DTARGET_NAME:STRING="' + filename + '" -DINSTALL_DIR:PATH="' + path_external_functions_filename_install + '"'
         cmd4 = "make install"
     
     os.chdir(path_external_functions_filename_build)
@@ -779,14 +797,11 @@ def buildExternalFunction(filename, CPP_DIR, nInputs):
         shutil.copy2(os.path.join(path_external_functions_filename_install, 'lib', 'lib' + filename + '.dylib'), CPP_DIR)
         os.rename(os.path.join(CPP_DIR, 'lib' + filename + '.dylib'), os.path.join(CPP_DIR, filename + '.dylib'))
     
-    os.remove(os.path.join(pathBuildExternalFunction, "foo_jac.c"))
-    os.remove(os.path.join(pathBuildExternalFunction, fooName))
-    os.remove(path_external_filename_foo)
-    shutil.rmtree(pathBuild)
-    shutil.rmtree(path_external_functions_filename_install)
-    shutil.rmtree(path_external_functions_filename_build)    
+    # Clean up temporary build directory (all temp files are in here now)
+    if os.path.exists(tempBuildDir):
+        shutil.rmtree(tempBuildDir)    
 
-# %% From storage file to numpy array.
+# From storage file to numpy array.
 def storage2numpy(storage_file, excess_header_entries=0):
     """Returns the data from a storage file in a numpy format. Skips all lines
     up to and including the line that says 'endheader'.
@@ -834,7 +849,7 @@ def storage2numpy(storage_file, excess_header_entries=0):
 
     return data
 
-# %% From storage file to DataFrame.
+# From storage file to DataFrame.
 def storage2df(storage_file, headers):
     # Extract data
     data = storage2numpy(storage_file)
@@ -844,7 +859,7 @@ def storage2df(storage_file, headers):
     
     return out
 
-# %% From numpy array to storage file.
+# From numpy array to storage file.
 def numpy2storage(labels, data, storage_file):
     assert data.shape[1] == len(labels), "# labels doesn't match columns"
     assert labels[0] == "time"
@@ -867,7 +882,7 @@ def numpy2storage(labels, data, storage_file):
 
     f.close()
     
-# %% Download file given url.
+# Download file given url.
 def download_file(url, file_name):
     with urllib.request.urlopen(url) as response, open(file_name, 'wb') as out_file:
         shutil.copyfileobj(response, out_file)
